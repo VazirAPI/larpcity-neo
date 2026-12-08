@@ -295,6 +295,7 @@ if(LARP_TESTS)
     tests/unit/loader/loader_test.cpp
     tests/unit/pipeline/cache_test.cpp
     tests/unit/hle/hle1_test.cpp
+    tests/unit/hle/taskqueue_delay_test.cpp
     tests/unit/hle/hle2_test.cpp
     tests/unit/hle/hle3_test.cpp
     tests/unit/hle/hle4_test.cpp

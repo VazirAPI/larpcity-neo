@@ -80,6 +80,8 @@ std::optional<Mode> mode_from_raw(u32 mode) noexcept {
 struct Task {
   void* context;
   Callback* callback;
+  // Optional ownership for internal callback adapters.
+  std::shared_ptr<void> lifetime{};
 
   void run(bool canceled) const { callback(context, canceled); }
 };
@@ -205,12 +207,20 @@ struct Monitor {
 
 }  // namespace
 
+struct DelayedTask {
+  Task task;
+  std::atomic<bool> claimed{false};
+};
+
 struct Queue {
   std::atomic<usize> refs{1};
   Ref<Port> ports[2];
   std::mutex monitors_lock;
   std::vector<Monitor> monitors;
   std::atomic<bool> terminated{false};
+  std::mutex delays_lock;
+  std::condition_variable delays_ready;
+  std::vector<std::shared_ptr<DelayedTask>> delayed;
 };
 
 namespace {
@@ -239,11 +249,34 @@ Hresult submit(const Ref<Queue>& queue, u32 port, u32 delay_ms, Task task) {
   if (delay_ms == 0) {
     deliver(queue, port, task);
   } else {
-    std::thread([queue, port, delay_ms, task] {
+    auto delayed = std::make_shared<DelayedTask>();
+    delayed->task = task;
+    {
+      const std::lock_guard guard(queue->delays_lock);
+      if (queue->terminated.load(std::memory_order_acquire)) return kAbort;
+      std::erase_if(queue->delayed, [](const auto& task) { return task->claimed.load(); });
+      queue->delayed.push_back(delayed);
+    }
+    std::thread([queue, port, delay_ms, delayed] {
+      // Termination takes ownership of pending callbacks and wakes their
+      // timers, so none can be delivered after being canceled.
+      std::unique_lock guard(queue->delays_lock);
+      queue->delays_ready.wait_for(guard, std::chrono::milliseconds(delay_ms),
+                                   [&] { return delayed->claimed.load(); });
+      if (delayed->claimed.load()) return;
+      guard.unlock();
       // (It delivers: the title's monitor callbacks, and an immediate port's task.)
       placement::title_thread();
-      std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
-      deliver(queue, port, task);
+      // Claim only when the port actually dispatches the callback. A timer
+      // may be preempted before enqueueing, or a manual port may wait: in
+      // either case termination can still cancel the original callback.
+      auto dispatch = +[](void* context, bool canceled) {
+        auto* pending = static_cast<DelayedTask*>(context);
+        if (!pending->claimed.exchange(true)) pending->task.run(canceled);
+      };
+      deliver(queue, port, Task{delayed.get(), dispatch, delayed});
+      guard.lock();
+      if (delayed->claimed.load()) std::erase(queue->delayed, delayed);
     }).detach();
   }
   return kOk;
@@ -417,7 +450,16 @@ Hresult XTaskQueueSubmitDelayedCallback(Queue* handle, u32 port, u32 delay_ms, v
 Hresult XTaskQueueTerminate(Queue* handle, bool, void* context, TerminatedCallback* callback) {
   const Ref<Queue> queue = open_queue(handle);
   if (!queue) return kInvalidArg;
-  queue->terminated.store(true, std::memory_order_release);
+  std::vector<Task> canceled;
+  {
+    const std::lock_guard guard(queue->delays_lock);
+    queue->terminated.store(true, std::memory_order_release);
+    for (const auto& delayed : queue->delayed)
+      if (!delayed->claimed.exchange(true)) canceled.push_back(delayed->task);
+    queue->delayed.clear();
+  }
+  queue->delays_ready.notify_all();
+  for (const Task& task : canceled) task.run(true);
   for (const Ref<Port>& port : queue->ports) {
     std::vector<Task> pending;
     {
