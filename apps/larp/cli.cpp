@@ -34,6 +34,7 @@ std::string_view usage() noexcept {
          "                   [--card-budget <MB>] [-- <TITLE_ARGS>...]\n"
          "  config  Show the paths the environment gives (LARP_GAME_DIR, LARP_CACHE_DIR,\n"
          "          LARP_DATA_DIR) and check them\n"
+         "  zip-logs  Bundle logs and settings, with the Windows username removed\n"
          "\n"
          "Options:\n"
          "  -h, --help     Print help\n"
@@ -49,9 +50,9 @@ std::expected<Cli, std::string> parse(std::span<const std::string> args) {
     cli.command = Command::Version;
     return cli;
   }
-  if (command == "config") {
+  if (command == "config" || command == "zip-logs") {
     if (args.size() > 1) return fail("error: unexpected argument '" + args[1] + "' found");
-    cli.command = Command::Config;
+    cli.command = command == "config" ? Command::Config : Command::ZipLogs;
     return cli;
   }
   for (const std::string_view rust : kRustOnly) {

@@ -231,7 +231,7 @@ target_link_libraries(larp_hle PUBLIC larp_loader larp_pe larp_core larp_game la
 # larp: the command-line front end (`run`, `config`). apps/larp/gpu.cpp is the
 # one place the GPU layer behind the runtime is chosen.
 if(WIN32)
-  add_executable(larp apps/larp/main.cpp apps/larp/cli.cpp apps/larp/run.cpp apps/larp/gpu.cpp)
+  add_executable(larp apps/larp/main.cpp apps/larp/cli.cpp apps/larp/zip_logs.cpp apps/larp/run.cpp apps/larp/gpu.cpp)
   target_link_libraries(larp PRIVATE larp_hle larp_gpu larp_loader larp_game larp_core)
   # The title hooks of hooks.rs, pieces.rs and copyback.rs (apps/larp/hooks.h).
   target_sources(larp PRIVATE apps/larp/hooks.cpp apps/larp/pieces.cpp apps/larp/copyback.cpp)
@@ -273,6 +273,14 @@ endif()
 
 if(LARP_TESTS)
   enable_testing()
+  # Independent ZIP reader verifies the archive directory, CRCs and UTF-8 names.
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_executable(zip_logs_probe tests/zip_logs_probe.cpp apps/larp/cli.cpp apps/larp/zip_logs.cpp)
+    target_include_directories(zip_logs_probe PRIVATE include)
+    add_test(NAME zip_logs COMMAND ${Python3_EXECUTABLE}
+      ${PROJECT_SOURCE_DIR}/tests/zip_logs_test.py $<TARGET_FILE:zip_logs_probe>)
+  endif()
   add_executable(larp_unit
     tests/unit/main.cpp
     tests/unit/core/base_test.cpp

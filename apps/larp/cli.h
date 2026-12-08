@@ -1,5 +1,5 @@
 // `larp`'s command line (port of apps/larp main.rs's clap definitions, for
-// the commands the C++ build has: `run` and `config`). Same spelling of
+// the commands the C++ build has: `run`, `config` and `zip-logs`). Same spelling of
 // commands, flags and values as the Rust.
 #pragma once
 
@@ -40,6 +40,7 @@ struct RunArgs {
 enum class Command : u8 {
   Run,
   Config,
+  ZipLogs,
   Help,       // `--help`, `-h`, `help`
   Version,    // `--version`, `-V`
   NotPorted,  // a command of the Rust the C++ build does not have yet

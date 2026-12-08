@@ -1,8 +1,8 @@
 // `larp`: the command-line front end (port of apps/larp main.rs; the
-// commands the C++ build has so far are `run` and `config`).
+// commands the C++ build has so far are `run`, `config` and `zip-logs`).
 //
-// Every command reads the user's own files and writes only to stdout or to
-// the user's cache and data directories (outside the repository).
+// Commands read the user's own files. zip-logs writes a diagnostic archive
+// beside the installed executable; runtime files use cache/data directories.
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -18,6 +18,7 @@
 #include "larp/core/config.h"
 #include "larp/core/log.h"
 #include "run.h"
+#include "zip_logs.h"
 
 namespace {
 
@@ -123,6 +124,9 @@ int wmain(int argc, wchar_t** argv) {
       break;
     case app::Command::Config:
       code = show_config();
+      break;
+    case app::Command::ZipLogs:
+      code = app::zip_logs_command();
       break;
     case app::Command::Run:
       // The first lines of a play.log: which build, and which edition.

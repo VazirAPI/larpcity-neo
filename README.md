@@ -41,7 +41,8 @@ The Rust code is the source of the regular LarpCity at commit [`06c7b857`](https
 | First lines of `play.log` | `larp build neo-t1 (<commit>)` and `LarpCity Neo is the C++ edition, separate from the regular LarpCity 1.2.x builds` | a `larp build v1.2.x` line |
 | Default folders when started by hand | `%LOCALAPPDATA%\larp-neo\{cache,data}` | `%LOCALAPPDATA%\larp\{cache,data}` |
 | Shader and pipeline cache | its own folder; same format as v1.2.5 / v1.2.6-rc.x, so a copy of that cache is reused | |
-| `nv-profile`, `zip-logs`, `inspect`, `translate` and the other tool commands | not yet | yes |
+| `zip-logs` | yes | yes |
+| `nv-profile`, `inspect`, `translate` and the other tool commands | not yet | yes |
 | F10 settings menu in the game | not yet (edit `settings.ini`) | yes |
 | Mods loader, trainer | not yet | yes |
 | Languages | English | many |
@@ -58,6 +59,16 @@ Download a zip from this repository's [Releases](https://github.com/larpcity/lar
 3. Run `series-x.cmd` or `series-s.cmd`.
 
 **Going back:** delete the `LarpNeo` folder. Nothing else was installed and your `Larp` folder was never touched.
+
+For a bug report, run `bin\larp.exe zip-logs` from the extracted Neo installation.
+It creates `logs\larp-logs-<timestamp>.zip` (or puts it in the installation root
+when there is no `logs` folder). It includes immediate `.log` files from `logs`
+and `bin\logs`, `options.ini`, `controls.ini`, and each title's `crashes.log` and
+`settings.ini` under `data` (or `LARP_DATA_DIR`). Duplicate log filenames are kept
+under distinct `logs/` and `bin/logs/` archive paths. Saves, game files and nested
+log folders are excluded. Windows user profile paths matching `USERNAME` are
+redacted; review the archive before sharing other personal details in logs.
+Diagnostic files over 64 MiB or collections over 256 MiB produce an error.
 
 ## Building
 
