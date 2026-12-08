@@ -286,6 +286,9 @@ struct Call {
   Provider* provider = nullptr;
   void* context = nullptr;
   const void* identity = nullptr;
+  // Some providers run workers after cancellation. Their context remains
+  // alive until the last worker or provider invocation drops this call.
+  std::shared_ptr<void> context_lifetime;
   std::mutex lock;
   bool done = false;
   std::condition_variable finished;
@@ -472,7 +475,10 @@ void XTaskQueueSetCurrentProcessTaskQueue(Queue* handle) {
   state.set = true;
 }
 
-Hresult XAsyncBegin(AsyncBlock* block, void* context, const void* identity, const char*, Provider* provider) {
+namespace {
+
+Hresult begin_call(AsyncBlock* block, void* context, const void* identity, Provider* provider,
+                   std::shared_ptr<void> context_lifetime = {}) {
   if (provider == nullptr) return kInvalidArg;
   if (block == nullptr || find_call(block)) return kInvalidArg;
   status_word(block).store(status_bits(kPending), std::memory_order_release);
@@ -481,6 +487,7 @@ Hresult XAsyncBegin(AsyncBlock* block, void* context, const void* identity, cons
   call->provider = provider;
   call->context = context;
   call->identity = identity;
+  call->context_lifetime = std::move(context_lifetime);
   {
     Calls& all = calls();
     const std::lock_guard guard(all.lock);
@@ -492,6 +499,12 @@ Hresult XAsyncBegin(AsyncBlock* block, void* context, const void* identity, cons
   return kOk;
 }
 
+}  // namespace
+
+Hresult XAsyncBegin(AsyncBlock* block, void* context, const void* identity, const char*, Provider* provider) {
+  return begin_call(block, context, identity, provider);
+}
+
 Hresult XAsyncSchedule(AsyncBlock* block, u32 delay_ms) {
   if (block == nullptr || !find_call(block)) return kInvalidArg;
   // A block in flight is valid.
@@ -500,8 +513,11 @@ Hresult XAsyncSchedule(AsyncBlock* block, u32 delay_ms) {
   return submit(queue, kWork, delay_ms, Task{block, &scheduled_work});
 }
 
-void XAsyncComplete(AsyncBlock* block, Hresult result, usize required_size) {
-  const std::shared_ptr<Call> call = find_call(block);
+namespace {
+
+// Bound to the operation, so a late worker cannot complete a new call that
+// reuses the same block after cancellation.
+void complete_call(AsyncBlock* block, Hresult result, usize required_size, const std::shared_ptr<Call>& call) {
   if (!call) return;
   if (result == kPending) return;
   std::unique_lock done(call->lock);
@@ -521,6 +537,12 @@ void XAsyncComplete(AsyncBlock* block, Hresult result, usize required_size) {
     const Ref<Queue> queue = open_queue(handle);
     if (!queue || submit(queue, kCompletion, 0, task) != kOk) task.run(true);
   }
+}
+
+}  // namespace
+
+void XAsyncComplete(AsyncBlock* block, Hresult result, usize required_size) {
+  complete_call(block, result, required_size, find_call(block));
 }
 
 Hresult XAsyncGetStatus(AsyncBlock* block, bool wait) {
@@ -546,7 +568,7 @@ Hresult XAsyncGetResultSize(AsyncBlock* block, usize* out) {
 void XAsyncCancel(AsyncBlock* block) {
   if (const std::shared_ptr<Call> call = find_call(block)) {
     call->invoke(kOpCancel, block, 0, nullptr);
-    XAsyncComplete(block, kAbort, 0);
+    complete_call(block, kAbort, 0, call);
   }
 }
 
@@ -603,23 +625,22 @@ Hresult finished_provider(u32 op, const ProviderData* data) {
   return kOk;
 }
 
-struct PendingState {
+struct PendingState : std::enable_shared_from_this<PendingState> {
   std::mutex lock;
   std::function<AsyncData()> work;
   std::vector<u8> bytes;
 };
 
 Hresult pending_provider(u32 op, const ProviderData* data) {
-  // The runtime passes valid provider data; the context is the boxed state
-  // until cleanup frees it.
+  // Every provider invocation and worker owns a Call reference, which keeps
+  // this context alive even if cancellation has removed the call's map entry.
   PendingState* state = static_cast<PendingState*>(data->context);
   switch (op) {
     case kOpCleanup:
-      // Boxed in pending_with(); nothing runs after cleanup.
-      delete state;
+      // Call::context_lifetime releases the context after all users finish.
       break;
     case kOpBegin: {
-      // Cleanup waits for completion.
+      // Keep state alive independently of cancellation and cleanup.
       std::function<AsyncData()> work;
       {
         const std::lock_guard guard(state->lock);
@@ -627,7 +648,11 @@ Hresult pending_provider(u32 op, const ProviderData* data) {
         state->work = nullptr;
       }
       AsyncBlock* const block = data->block;
-      std::thread([block, state, work = std::move(work)] {
+      const std::shared_ptr<Call> found = find_call(block);
+      // Cancellation may already have removed this operation, and its
+      // completion may have reused the block. Never capture that new call.
+      const std::shared_ptr<Call> call = found && found->context == state ? found : nullptr;
+      std::thread([block, state = state->shared_from_this(), call, work = std::move(work)] {
         larp::thread::set_name("xasync: asynchronous work");
         // (Its completion can run the title's callback on this thread.)
         placement::title_thread();
@@ -636,13 +661,13 @@ Hresult pending_provider(u32 op, const ProviderData* data) {
         usize len = 0;
         if (result.has_value()) {
           len = result->size();
-          // The call is pending, so its state lives.
+          // The worker owns state even if the operation was canceled.
           const std::lock_guard guard(state->lock);
           state->bytes = std::move(*result);
         } else {
           hr = result.error();
         }
-        XAsyncComplete(block, hr, len);
+        complete_call(block, hr, len, call);
       }).detach();
       break;
     }
@@ -686,14 +711,9 @@ Hresult finished_with(AsyncBlock* block, const void* identity, AsyncData result)
 }
 
 Hresult pending_with(AsyncBlock* block, const void* identity, std::function<AsyncData()> work) {
-  PendingState* context = new PendingState;
+  auto context = std::make_shared<PendingState>();
   context->work = std::move(work);
-  const Hresult hr = XAsyncBegin(block, context, identity, nullptr, &pending_provider);
-  if (hr < 0) {
-    // Refused before the call existed; still ours.
-    delete context;
-  }
-  return hr;
+  return begin_call(block, context.get(), identity, &pending_provider, context);
 }
 
 Hresult XAsyncRun(AsyncBlock* block, Work* work) {
