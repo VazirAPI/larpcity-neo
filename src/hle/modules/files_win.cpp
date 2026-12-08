@@ -89,6 +89,7 @@ std::wstring verbatim(std::wstring_view root, std::wstring_view tail) {
     }
     at = end + 1;
   }
+  if (parts.empty()) out.push_back(L'\\');
   for (const std::wstring_view part : parts) {
     out.push_back(L'\\');
     out += part;
@@ -265,7 +266,25 @@ std::optional<std::wstring> translate(std::wstring_view path) {
   if (drive == all.list.end()) return std::nullopt;
   const std::wstring& root = drive->root;
   const std::wstring_view tail = rest.substr(2);
-  if (!has_prefix && root.size() + tail.size() >= kLong) return verbatim(root, tail);
+  // Normalize dot components against the virtual root before the host sees
+  // them. Otherwise a short X:\.. path climbs above its mounted folder,
+  // while a long version of the same path is correctly clamped.
+  bool dots = false;
+  for (usize at = 0; at < tail.size();) {
+    usize end = at;
+    while (end < tail.size() && !is_separator(tail[end])) ++end;
+    const auto part = tail.substr(at, end - at);
+    dots = dots || part == L"." || part == L"..";
+    at = end + 1;
+  }
+  if (has_prefix || dots || root.size() + tail.size() >= kLong) {
+    std::wstring normalized = verbatim(root, tail);
+    if (has_prefix || root.starts_with(kVerbatim) || normalized.size() - kVerbatim.size() >= kLong)
+      return normalized;
+    // Restore the ordinary spelling for short host paths (including UNC).
+    if (normalized.starts_with(L"\\\\?\\UNC\\")) return L"\\\\" + normalized.substr(8);
+    return normalized.substr(kVerbatim.size());
+  }
   std::wstring out;
   if (has_prefix) out.assign(kVerbatim);
   out += root;

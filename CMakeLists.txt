@@ -294,6 +294,7 @@ if(LARP_TESTS)
     tests/unit/loader/crash_test.cpp
     tests/unit/loader/loader_test.cpp
     tests/unit/pipeline/cache_test.cpp
+    tests/unit/hle/files_paths_test.cpp
     tests/unit/hle/hle1_test.cpp
     tests/unit/hle/hle2_test.cpp
     tests/unit/hle/hle3_test.cpp
