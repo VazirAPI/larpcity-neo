@@ -299,6 +299,7 @@ if(LARP_TESTS)
     tests/unit/hle/hle3_test.cpp
     tests/unit/hle/hle4_test.cpp
     tests/unit/hle/hle5_test.cpp
+    tests/unit/hle/script_press_test.cpp
     tests/unit/hle/hle6a_test.cpp
     tests/unit/hle/hle6b_test.cpp
     tests/unit/hle/hle7_test.cpp

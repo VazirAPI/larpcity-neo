@@ -256,11 +256,17 @@ std::expected<std::vector<Step>, ParseError> parse(std::string_view text) {
 }
 
 void Script::advance(Instant now, u64 frame) {
+  u32 expired = 0;
   std::erase_if(releases, [&](const std::pair<Instant, u32>& r) {
     const bool due = r.first <= now;
-    if (due) buttons &= ~r.second;
+    if (due) expired |= r.second;
     return due;
   });
+  // Another press of the same button may still be held. Expiring one
+  // timer must not release that later press early.
+  u32 still_held = 0;
+  for (const auto& release : releases) still_held |= release.second;
+  buttons &= ~(expired & ~still_held);
   if (pending.empty()) return;
   const Duration elapsed = now > started ? std::chrono::duration_cast<Duration>(now - started) : Duration{};
   std::vector<Step> due;
