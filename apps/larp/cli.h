@@ -1,5 +1,5 @@
 // `larp`'s command line (port of apps/larp main.rs's clap definitions, for
-// the commands the C++ build has: `run` and `config`). Same spelling of
+// the commands the C++ build has). Same spelling of
 // commands, flags and values as the Rust.
 #pragma once
 
@@ -40,14 +40,22 @@ struct RunArgs {
 enum class Command : u8 {
   Run,
   Config,
+  NvProfile,
   Help,       // `--help`, `-h`, `help`
   Version,    // `--version`, `-V`
   NotPorted,  // a command of the Rust the C++ build does not have yet
 };
 
+struct NvProfileArgs {
+  std::optional<u32> mb;
+  bool remove = false;
+  std::vector<std::string> exes;
+};
+
 struct Cli {
   Command command = Command::Help;
   RunArgs run;
+  NvProfileArgs nv_profile;
   // For NotPorted: the command as written.
   std::string name;
 };

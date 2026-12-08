@@ -41,7 +41,8 @@ The Rust code is the source of the regular LarpCity at commit [`06c7b857`](https
 | First lines of `play.log` | `larp build neo-t1 (<commit>)` and `LarpCity Neo is the C++ edition, separate from the regular LarpCity 1.2.x builds` | a `larp build v1.2.x` line |
 | Default folders when started by hand | `%LOCALAPPDATA%\larp-neo\{cache,data}` | `%LOCALAPPDATA%\larp\{cache,data}` |
 | Shader and pipeline cache | its own folder; same format as v1.2.5 / v1.2.6-rc.x, so a copy of that cache is reused | |
-| `nv-profile`, `zip-logs`, `inspect`, `translate` and the other tool commands | not yet | yes |
+| `nv-profile` (NVIDIA shader heap status/install/remove) | yes | yes |
+| `zip-logs`, `inspect`, `translate` and the other tool commands | not yet | yes |
 | F10 settings menu in the game | not yet (edit `settings.ini`) | yes |
 | Mods loader, trainer | not yet | yes |
 | Languages | English | many |
@@ -98,3 +99,28 @@ Say that it is LarpCity Neo and which build (the first line of `LarpNeo\logs\pla
 LarpCity Neo is licensed under **GPL-3.0-or-later** ([LICENSE](LICENSE)), as LarpCity is. Notices for the third-party code in this tree are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Neo is a port of LarpCity and owes everything to it and to its foundations: CNF's original `larp`, [VIctory](https://github.com/Marvisak/VIctory) by Marvisak and contributors, [Darner](https://github.com/tyr0nsur/Darner) and contributors, and every contributor listed in the [LarpCity credits](https://github.com/larpcity/larp#credits-contributors--license).
+
+### NVIDIA shader heap
+
+`larp nv-profile` reports the shader heap for `larp.exe`, the current executable's
+name (including renamed builds), and any repeated `--exe NAME` arguments. It is
+read-only unless `--mb` or `--remove` is supplied. Names may be paths; only the
+basename is registered, `.exe` is appended when missing, and duplicates are
+ignored without regard to ASCII case.
+
+From an Administrator terminal, `larp nv-profile --mb 1024` (or `--mb 2048`)
+sets NVIDIA driver setting `0x001ABC0F` to the corresponding size in bytes and
+saves the driver database. Restart the game to apply it. For example:
+
+```powershell
+.\larp.exe nv-profile --mb 2048 --exe game.exe --exe another-build.exe
+.\larp.exe nv-profile --remove
+```
+
+Installation creates or updates the **Larp (shader heap)** profile. If an executable
+already belongs to another NVIDIA profile, its shader heap is set in that profile
+and the command warns that removal will not undo that change. `--remove` deletes
+only **Larp (shader heap)** and is harmless when it does not exist. As in the Rust
+command, removal takes precedence when combined with `--mb`. Unsupported heap
+sizes and malformed option syntax are rejected before the driver is loaded. A missing
+NVIDIA driver or insufficient privileges produces an actionable error.

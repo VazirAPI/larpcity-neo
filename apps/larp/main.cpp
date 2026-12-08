@@ -1,8 +1,7 @@
 // `larp`: the command-line front end (port of apps/larp main.rs; the
-// commands the C++ build has so far are `run` and `config`).
+// commands supported by the C++ build).
 //
-// Every command reads the user's own files and writes only to stdout or to
-// the user's cache and data directories (outside the repository).
+// nv-profile also manages the NVIDIA driver profile database when requested.
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -18,6 +17,7 @@
 #include "larp/core/config.h"
 #include "larp/core/log.h"
 #include "run.h"
+#include "nvprofile.h"
 
 namespace {
 
@@ -121,6 +121,14 @@ int wmain(int argc, wchar_t** argv) {
                    cli->name.c_str());
       code = 2;
       break;
+    case app::Command::NvProfile: {
+      // Query the actual module path, including when launched through a renamed executable.
+      std::vector<wchar_t> module(32768);
+      const DWORD n = GetModuleFileNameW(nullptr, module.data(), static_cast<DWORD>(module.size()));
+      const std::string own = n > 0 && n < module.size() ? utf8(module.data()) : std::string{};
+      code = app::nvprofile::run(cli->nv_profile, own);
+      break;
+    }
     case app::Command::Config:
       code = show_config();
       break;

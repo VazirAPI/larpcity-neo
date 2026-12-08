@@ -35,6 +35,10 @@ std::string_view usage() noexcept {
          "  config  Show the paths the environment gives (LARP_GAME_DIR, LARP_CACHE_DIR,\n"
          "          LARP_DATA_DIR) and check them\n"
          "\n"
+         "  nv-profile  Inspect NVIDIA shader heap settings (read-only by default)\n"
+         "              [--mb <1024|2048>] [--remove] [--exe <EXE>]...\n"
+         "              Writes require Administrator; --remove takes precedence over --mb.\n"
+         "\n"
          "Options:\n"
          "  -h, --help     Print help\n"
          "  -V, --version  Print version\n";
@@ -52,6 +56,41 @@ std::expected<Cli, std::string> parse(std::span<const std::string> args) {
   if (command == "config") {
     if (args.size() > 1) return fail("error: unexpected argument '" + args[1] + "' found");
     cli.command = Command::Config;
+    return cli;
+  }
+  if (command == "nv-profile") {
+    cli.command = Command::NvProfile;
+    bool have_mb = false;
+    for (usize i = 1; i < args.size(); ++i) {
+      std::string_view arg = args[i];
+      if (arg == "--help" || arg == "-h") { cli.command = Command::Help; return cli; }
+      if (arg == "--remove") {
+        if (cli.nv_profile.remove) return fail("error: --remove may only be supplied once");
+        cli.nv_profile.remove = true;
+        continue;
+      }
+      const usize eq = arg.find('=');
+      const auto flag = arg.substr(0, eq);
+      if (flag != "--mb" && flag != "--exe")
+        return fail("error: unexpected argument '" + std::string(arg) + "' found");
+      std::string_view value;
+      if (eq != std::string_view::npos) value = arg.substr(eq + 1);
+      else {
+        if (++i == args.size() || args[i].starts_with("--"))
+          return fail("error: a value is required for '" + std::string(flag) + "'");
+        value = args[i];
+      }
+      if (flag == "--exe") {
+        if (value.empty()) return fail("error: --exe requires a nonempty executable name");
+        cli.nv_profile.exes.emplace_back(value);
+      } else {
+        if (have_mb) return fail("error: --mb may only be supplied once");
+        have_mb = true;
+        auto mb = megabytes(flag, value);
+        if (!mb || (*mb != 1024 && *mb != 2048)) return fail("error: --mb: use 1024 or 2048");
+        cli.nv_profile.mb = static_cast<u32>(*mb);
+      }
+    }
     return cli;
   }
   for (const std::string_view rust : kRustOnly) {

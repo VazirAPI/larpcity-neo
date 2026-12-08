@@ -231,7 +231,8 @@ target_link_libraries(larp_hle PUBLIC larp_loader larp_pe larp_core larp_game la
 # larp: the command-line front end (`run`, `config`). apps/larp/gpu.cpp is the
 # one place the GPU layer behind the runtime is chosen.
 if(WIN32)
-  add_executable(larp apps/larp/main.cpp apps/larp/cli.cpp apps/larp/run.cpp apps/larp/gpu.cpp)
+  add_executable(larp apps/larp/main.cpp apps/larp/cli.cpp apps/larp/run.cpp apps/larp/gpu.cpp
+    apps/larp/nvprofile.cpp apps/larp/nvprofile_win.cpp)
   target_link_libraries(larp PRIVATE larp_hle larp_gpu larp_loader larp_game larp_core)
   # The title hooks of hooks.rs, pieces.rs and copyback.rs (apps/larp/hooks.h).
   target_sources(larp PRIVATE apps/larp/hooks.cpp apps/larp/pieces.cpp apps/larp/copyback.cpp)
@@ -273,6 +274,13 @@ endif()
 
 if(LARP_TESTS)
   enable_testing()
+  if(WIN32)
+    add_executable(larp_nvprofile_test tests/unit/main.cpp tests/unit/nv_profile_test.cpp
+      apps/larp/cli.cpp apps/larp/nvprofile.cpp)
+    target_include_directories(larp_nvprofile_test PRIVATE include)
+    add_test(NAME nvprofile COMMAND larp_nvprofile_test)
+  endif()
+
   add_executable(larp_unit
     tests/unit/main.cpp
     tests/unit/core/base_test.cpp
