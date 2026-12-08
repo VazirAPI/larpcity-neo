@@ -324,6 +324,9 @@ void ours(const Target& target, std::optional<double> value) {
     case Tag::Sharpening:
       if (g_layer.sharpen_ask) g_layer.sharpen_ask(value.value_or(0.0));
       break;
+    case Tag::Exposure:
+      if (g_layer.exposure_ask) g_layer.exposure_ask(value.value_or(0.0));
+      break;
     case Tag::FrameGenerator:
       if (g_layer.dlssfg_ask_generator) g_layer.dlssfg_ask_generator(value.has_value(), as_u32(value.value_or(0.0)));
       break;
@@ -332,7 +335,6 @@ void ours(const Target& target, std::optional<double> value) {
       break;
     // Options of the released build whose part of the layer this build does
     // not have (`missing_part` says so at the load).
-    case Tag::Exposure:
     case Tag::HudPlacement:
     case Tag::HudScale:
     case Tag::NvapiCvv:
@@ -348,7 +350,7 @@ void ours(const Target& target, std::optional<double> value) {
 // effect.
 bool missing_part(const Target& target, double value) noexcept {
   switch (target.tag) {
-    case Tag::Exposure: return value != 0.0;
+    case Tag::Exposure: return value != 0.0 && g_layer.exposure_ask == nullptr;
     case Tag::HudPlacement: return value != 0.0;
     case Tag::HudScale: return value != 1.0;
     case Tag::NvapiCvv: return value != 0.0;

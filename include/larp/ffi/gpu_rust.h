@@ -103,6 +103,8 @@ void larp_rs_capture_key(void);
 void larp_rs_passrec_key(void);
 bool larp_rs_passrec_on(void);
 void larp_rs_overlay_perf_toggle(void);
+/* Finished-picture brightness offset, in EV (-2 to +2). */
+void larp_rs_exposure_ask(double ev);
 bool larp_rs_holding_input(void);
 uint64_t larp_rs_frame_current(void);
 /* mips::Destination: kind 0 title memory, 1 a transient buffer (the token

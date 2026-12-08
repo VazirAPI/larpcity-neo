@@ -272,6 +272,30 @@ TEST(release_settings_resolution_comes_from_the_file) {
 
 // ---- controls.ini
 
+namespace {
+double exposure_seen = 99.0;
+}
+
+TEST(release_settings_exposure_reaches_layer_and_environment_wins) {
+  clear_settings_env();
+  const Dir dir("larp_exposure_");
+  const auto path = dir.path / "settings.ini";
+  settings::set_layer({.exposure_ask = [](double ev) { exposure_seen = ev; }});
+  write(path, "[picture]\nexposure = +0.5\n");
+  settings::load(path);
+  CHECK(exposure_seen == 0.5);
+  _putenv_s("LARP_EXPOSURE", "-1.0");
+  settings::load(path);
+  CHECK(exposure_seen == -1.0);
+  _putenv_s("LARP_EXPOSURE", "");
+  write(path, "[picture]\nexposure = default\n");
+  settings::load(path);
+  CHECK(exposure_seen == 0.0);
+  settings::set_layer({});
+  settings::detail::reset_for_test();
+  clear_settings_env();
+}
+
 TEST(release_controls_text_and_key_names) {
   // As the Rust's decode: UTF-16 by its mark, other bytes replaced.
   const std::vector<u8> wide = utf16le("sprint = Q\r\n");

@@ -607,6 +607,15 @@ pub extern "C" fn larp_rs_sharpen_ask(strength: f64) {
     larp_gpu::sharpen::ask(strength);
 }
 
+/// Finished-picture exposure, provided by the released GPU layer.
+#[unsafe(no_mangle)]
+pub extern "C" fn larp_rs_exposure_ask(ev: f64) {
+    #[cfg(feature = "release-src")]
+    larp_gpu::planes::ask_exposure(ev);
+    #[cfg(not(feature = "release-src"))]
+    let _ = ev;
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn larp_rs_cardmem_ask_texture_drop(levels: u32) {
     larp_gpu::cardmem::ask_texture_drop(levels);

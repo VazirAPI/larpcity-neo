@@ -17,7 +17,7 @@
 // option's old key is read as its current one, and the file is decoded as
 // `controls.ini` is (UTF-16 by its byte order mark, a leading mark skipped).
 // Options of that build whose part of the layer this build does not have
-// (language, HUD placement and scale, exposure, NVAPI CVV, first person,
+// (language, HUD placement and scale, NVAPI CVV, first person,
 // DittoSR, MVFG, 5x and 6x) are read and kept and have no effect; `load`
 // names the ones that are set.
 //
@@ -52,6 +52,8 @@ struct Layer {
   void (*sharpen_ask)(double strength) = nullptr;
   void (*dlssfg_ask_generator)(bool has, u32 which) = nullptr;
   void (*cardmem_ask_texture_drop)(u32 levels) = nullptr;
+  // The finished picture's brightness offset in EV, -2 to +2.
+  void (*exposure_ask)(double ev) = nullptr;
 };
 // Before `load`.
 void set_layer(const Layer& layer) noexcept;

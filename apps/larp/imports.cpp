@@ -81,6 +81,7 @@ void install_runtime() {
       .sharpen_ask = &larp_rs_sharpen_ask,
       .dlssfg_ask_generator = &larp_rs_dlssfg_ask_generator,
       .cardmem_ask_texture_drop = &larp_rs_cardmem_ask_texture_drop,
+      .exposure_ask = &larp_rs_exposure_ask,
   });
 #endif
 }
