@@ -11,7 +11,7 @@ int main(int argc, char** argv) {
     const auto env = [](const char* key) { const auto value = std::getenv(key); return value ? value : ""; };
     const auto bin = env("ZIP_TEST_BIN");
     if (!*bin) return larp::app::zip_logs_command();
-    const auto result = larp::app::zip_logs(bin, env("LARP_DATA_DIR"), env("USERNAME"), std::cout);
+    const auto result = larp::app::zip_logs(bin, env("LARP_DATA_DIR"), env("USERNAME"), env("USERPROFILE"), std::cout);
     if (!result) { std::cerr << result.error(); return 1; }
   }
   return 0;

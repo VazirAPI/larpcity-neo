@@ -30,7 +30,76 @@ bool equal_fold(std::string_view a, std::string_view b) {
       [](char x, char y) { return lower(x) == lower(y); });
 }
 
-std::string sanitize(std::string text, std::string_view username) {
+bool path_equal(std::string a, std::string b) {
+  std::replace(a.begin(), a.end(), '\\', '/');
+  std::replace(b.begin(), b.end(), '\\', '/');
+  if (equal_fold(a, b)) return true;
+#ifdef _WIN32
+  const auto wide = [](const std::string& value) {
+    const int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), nullptr, 0);
+    std::wstring out(static_cast<std::size_t>(size), L'\0');
+    if (size) MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), out.data(), size);
+    return out;
+  };
+  const auto x = wide(a), y = wide(b);
+  return !x.empty() && !y.empty() && CompareStringOrdinal(x.data(), static_cast<int>(x.size()),
+      y.data(), static_cast<int>(y.size()), TRUE) == CSTR_EQUAL;
+#else
+  return false;
+#endif
+}
+
+// Match the same number of UTF-16 units, not UTF-8 bytes: some Windows
+// case pairs have different UTF-8 widths. path_equal validates the result.
+std::size_t prefix_bytes(std::string_view text, std::size_t units) {
+  std::size_t at = 0, used = 0;
+  while (at < text.size() && used < units) {
+    const auto c = static_cast<unsigned char>(text[at]);
+    const std::size_t n = c < 0x80 ? 1 : (c & 0xE0) == 0xC0 ? 2 :
+                          (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 0;
+    if (!n || n > text.size() - at) return 0;
+    used += n == 4 ? 2 : 1;
+    at += n;
+  }
+  return used == units ? at : 0;
+}
+
+std::string sanitize(std::string text, std::string_view username, std::string_view userprofile) {
+  const auto boundary = [&](std::size_t end) {
+    if (end == text.size() || std::string_view("\\/\"' \r\n\t),;:]}>").find(text[end]) != std::string_view::npos) return true;
+    return text[end] == '.' && (end + 1 == text.size() ||
+        std::string_view(" \r\n\t\"'),;:]}>").find(text[end + 1]) != std::string_view::npos);
+  };
+  std::string profile(userprofile);
+  while (profile.size() > 3 && (profile.back() == '/' || profile.back() == '\\')) profile.pop_back();
+  std::string escaped;
+  // Native filesystem conversion may use forward slashes; JSON Windows
+  // paths still escape backslashes, so derive this variant independently.
+  for (const char c : profile) {
+    if (c == '\\' || c == '/') escaped += "\\\\";
+    else escaped += c;
+  }
+  for (const auto& pattern : {escaped, profile}) {
+    std::size_t units = pattern.size();
+#ifdef _WIN32
+    units = static_cast<std::size_t>(MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+        pattern.data(), static_cast<int>(pattern.size()), nullptr, 0));
+#endif
+    for (std::size_t pos = 0; pos < text.size();) {
+      const auto separator = [](char c) { return c == '/' || c == '\\'; };
+      if (lower(text[pos]) != lower(pattern.front()) && !(separator(text[pos]) && separator(pattern.front()))) {
+        ++pos;
+        continue;
+      }
+      const auto len = prefix_bytes(std::string_view(text).substr(pos), units);
+      const auto end = pos + len;
+      if (len && path_equal(text.substr(pos, len), pattern) &&
+          boundary(end)) {
+        text.replace(pos, len, "<userprofile>");
+        pos += 13;
+      } else ++pos;
+    }
+  }
   if (username.size() < 2) return text;
   for (const std::string prefix : {std::string("c:\\users\\"), std::string("c:/users/")}) {
     const auto pattern = prefix + std::string(username);
@@ -90,7 +159,10 @@ std::vector<fs::path> children(const fs::path& dir) {
 }  // namespace
 
 std::expected<fs::path, std::string> zip_logs(const fs::path& bin_dir, const fs::path& data_dir,
-                                            std::string_view username, std::ostream& output) {
+                                            std::string_view username, std::string_view userprofile, std::ostream& output) {
+  if (userprofile.empty()) return std::unexpected("USERPROFILE is unavailable; refusing an unredacted diagnostic export");
+  if (!fs::path(std::u8string(userprofile.begin(), userprofile.end())).is_absolute())
+    return std::unexpected("USERPROFILE is not an absolute path; refusing an unredacted diagnostic export");
   const fs::path root = bin_dir.parent_path().empty() ? bin_dir : bin_dir.parent_path();
   std::vector<Entry> entries;
   std::uintmax_t total = 0;
@@ -108,7 +180,7 @@ std::expected<fs::path, std::string> zip_logs(const fs::path& bin_dir, const fs:
     if (!in.read(data.data(), static_cast<std::streamsize>(size))) {
       error = "reading " + utf8(path); return;
     }
-    data = sanitize(std::move(data), username);
+    data = sanitize(std::move(data), username, userprofile);
     if (data.size() > kFileLimit || data.size() + total > kTotalLimit) {
       error = "diagnostic archive size limit exceeded after redaction: " + utf8(path); return;
     }
@@ -167,7 +239,7 @@ std::expected<fs::path, std::string> zip_logs(const fs::path& bin_dir, const fs:
   }
   for (const auto& entry : entries) output << "in the zip: " << entry.name << '\n';
   if (entries.empty()) output << "No log files found yet.\n";
-  output << "Logs zipped (Windows username stripped): " << utf8(destination) << '\n';
+  output << "Logs zipped (known profile paths redacted; review before sharing): " << utf8(destination) << '\n';
   return destination;
 }
 
@@ -187,7 +259,7 @@ int zip_logs_command() {
     return value;
   };
   const auto result = zip_logs(fs::path(exe).parent_path(), fs::path(env(L"LARP_DATA_DIR")),
-                               utf8(fs::path(env(L"USERNAME"))), std::cout);
+                               utf8(fs::path(env(L"USERNAME"))), utf8(fs::path(env(L"USERPROFILE"))), std::cout);
   if (!result) { std::cerr << "Error: " << result.error() << '\n'; return 1; }
   return 0;
 #else

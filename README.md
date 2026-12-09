@@ -66,8 +66,11 @@ when there is no `logs` folder). It includes immediate `.log` files from `logs`
 and `bin\logs`, `options.ini`, `controls.ini`, and each title's `crashes.log` and
 `settings.ini` under `data` (or `LARP_DATA_DIR`). Duplicate log filenames are kept
 under distinct `logs/` and `bin/logs/` archive paths. Saves, game files and nested
-log folders are excluded. Windows user profile paths matching `USERNAME` are
-redacted; review the archive before sharing other personal details in logs.
+log folders are excluded. The actual `USERPROFILE` path is redacted, including
+relocated drives, UNC paths, both slash styles, Unicode case variants and JSON
+backslash escapes. Missing or non-absolute profile paths prevent export. This
+does not identify arbitrary secrets embedded in log messages: review the archive
+before sharing it.
 Diagnostic files over 64 MiB or collections over 256 MiB produce an error.
 
 ## Building

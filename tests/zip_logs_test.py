@@ -19,6 +19,7 @@ class ZipLogsTest(unittest.TestCase):
         self.bin = self.root / 'bin'
         self.bin.mkdir()
         self.env = dict(os.environ, ZIP_TEST_BIN=str(self.bin), USERNAME='Alice')
+        self.env['USERPROFILE'] = r'C:\Users\Alice'
         self.env.pop('LARP_DATA_DIR', None)
 
     def run_zip(self):
@@ -49,7 +50,7 @@ class ZipLogsTest(unittest.TestCase):
             self.assertEqual(set(archive.namelist()), {'logs/play.LOG', 'bin/logs/play.LOG', 'options.ini',
                 'controls.ini', 'data/1234/crashes.log', 'data/1234/settings.ini'})
             self.assertEqual(archive.read('logs/play.LOG').decode(),
-                r'C:\Users\<user>\game c:/USERS/<user>/cache C:\Users\Alice2\keep')
+                r'<userprofile>\game <userprofile>/cache C:\Users\Alice2\keep')
             self.assertEqual(archive.read('bin/logs/play.LOG'), b'second log')
 
     def test_data_directory_override_and_unicode_filenames(self):
@@ -69,7 +70,44 @@ class ZipLogsTest(unittest.TestCase):
         self.put('logs/play.log', r'(C:\Users\Alice), C:\Users\Alice-Smith\keep')
         with self.run_zip() as archive:
             self.assertEqual(archive.read('logs/play.log'),
-                             rb'(C:\Users\<user>), C:\Users\Alice-Smith\keep')
+                             rb'(<userprofile>), C:\Users\Alice-Smith\keep')
+
+    def test_relocated_and_unc_profile_paths_are_redacted(self):
+        self.env['USERPROFILE'] = r'D:\People\Alice'
+        self.put('logs/play.log', r'D:\People\Alice\game d:/PEOPLE/aLiCe/cache D:\People\Alice2\keep')
+        with self.run_zip() as archive:
+            self.assertEqual(archive.read('logs/play.log'),
+                             rb'<userprofile>\game <userprofile>/cache D:\People\Alice2\keep')
+        for path in self.root.rglob('*.zip'): path.unlink()
+        self.env['USERPROFILE'] = r'\\server\profiles\Alice'
+        self.put('logs/play.log', r'\\SERVER\Profiles\Alice\game //server/profiles/alice/cache')
+        with self.run_zip() as archive:
+            self.assertEqual(archive.read('logs/play.log'), rb'<userprofile>\game <userprofile>/cache')
+
+    def test_escaped_profile_path_is_redacted(self):
+        self.put('logs/play.log', r'{"path":"C:\\Users\\Alice\\game"}')
+        with self.run_zip() as archive:
+            self.assertNotIn(b'Alice', archive.read('logs/play.log'))
+
+    def test_missing_profile_path_refuses_export(self):
+        self.env.pop('USERPROFILE', None)
+        self.put('logs/play.log', 'private diagnostic')
+        result = subprocess.run([PROBE, 'zip-logs'], env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(list(self.root.rglob('*.zip')), [])
+
+    def test_invalid_profile_paths_refuse_export(self):
+        self.put('logs/play.log', r'D:\People\Alice\game')
+        for profile in ('  ', 'C:', 'relative/profile'):
+            self.env['USERPROFILE'] = profile
+            result = subprocess.run([PROBE, 'zip-logs'], env=self.env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, profile)
+            self.assertEqual(list(self.root.rglob('*.zip')), [])
+
+    def test_profile_at_sentence_end_is_redacted_without_matching_other_users(self):
+        self.put('logs/play.log', r'profile=C:\Users\Alice. C:\Users\Alice.foo\keep')
+        with self.run_zip() as archive:
+            self.assertEqual(archive.read('logs/play.log'), rb'profile=<userprofile>. C:\Users\Alice.foo\keep')
 
     def test_missing_installation_does_not_create_directories(self):
         self.env['ZIP_TEST_BIN'] = str(self.root / 'missing' / 'bin')
@@ -90,6 +128,29 @@ class ZipLogsTest(unittest.TestCase):
         self.assertEqual(len(archives), 1)
         with zipfile.ZipFile(archives[0]) as archive:
             self.assertEqual(archive.read('logs/play.log'), b'native command')
+
+    @unittest.skipUnless(os.name == 'nt', 'native executable discovery targets Windows')
+    def test_native_command_redacts_escaped_profile_path(self):
+        executable = self.bin / PROBE.name
+        shutil.copyfile(PROBE, executable)
+        self.env.pop('ZIP_TEST_BIN')
+        self.put('logs/play.log', r'{"path":"C:\\Users\\Alice\\game"}')
+        result = subprocess.run([executable, 'zip-logs'], env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with zipfile.ZipFile(next(self.root.rglob('*.zip'))) as archive:
+            self.assertNotIn(b'Alice', archive.read('logs/play.log'))
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows Unicode case mapping')
+    def test_native_unicode_profile_casefold_with_different_utf8_lengths(self):
+        executable = self.bin / PROBE.name
+        shutil.copyfile(PROBE, executable)
+        self.env.pop('ZIP_TEST_BIN')
+        self.env['USERPROFILE'] = 'D:\\People\\\u023Alice'
+        self.put('logs/play.log', 'D:\\People\\\u2c65lice\\game')
+        result = subprocess.run([executable, 'zip-logs'], env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with zipfile.ZipFile(next(self.root.rglob('*.zip'))) as archive:
+            self.assertEqual(archive.read('logs/play.log'), rb'<userprofile>\game')
 
     def test_oversized_input_fails_without_partial_archive(self):
         path = self.root / 'logs' / 'large.log'
