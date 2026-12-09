@@ -71,8 +71,70 @@ struct Fixture {
 }
 TEST(settings_menu_without_renderer_leaves_input_to_title) {
   Fixture f;
+  settings::detail::reset_for_test();
   settings::set_layer({});
+  settings::load(f.path);
   CHECK(!menu::input(menu::TOGGLE, true));
+  CHECK(!menu::input(0, false));
+  CHECK(!menu::input(menu::BACK, true));
+  CHECK(!menu::input(0, false));
+  CHECK(shown.empty());
+  CHECK(hidden == 0);
+}
+TEST(settings_menu_show_only_renderer_leaves_input_to_title) {
+  Fixture f;
+  settings::detail::reset_for_test();
+  settings::Layer layer;
+  layer.menu_show = show;
+  settings::set_layer(layer);
+  settings::load(f.path);
+  CHECK(!menu::input(menu::TOGGLE, true));
+  CHECK(!menu::input(0, false));
+  CHECK(!menu::input(menu::BACK, true));
+  CHECK(!menu::input(0, false));
+  CHECK(shown.empty());
+  CHECK(hidden == 0);
+}
+TEST(settings_menu_hide_only_renderer_leaves_input_to_title) {
+  Fixture f;
+  settings::detail::reset_for_test();
+  settings::Layer layer;
+  layer.menu_hide = hide;
+  settings::set_layer(layer);
+  settings::load(f.path);
+  CHECK(!menu::input(menu::TOGGLE, true));
+  CHECK(!menu::input(0, false));
+  CHECK(!menu::input(menu::BACK, true));
+  CHECK(!menu::input(0, false));
+  CHECK(shown.empty());
+  CHECK(hidden == 0);
+}
+TEST(settings_menu_missing_callbacks_while_open_do_not_consume_or_call_renderer) {
+  Fixture f;
+  pulse(menu::TOGGLE);
+  REQUIRE(!shown.empty());
+  const auto before = screen();
+  const settings::Layer empty;
+  settings::Layer show_only;
+  show_only.menu_show = show;
+  settings::Layer hide_only;
+  hide_only.menu_hide = hide;
+  for (const auto& layer : {empty, show_only, hide_only}) {
+    settings::set_layer(layer);
+    CHECK(!menu::input(menu::BACK, true));
+    CHECK(!menu::input(menu::TOGGLE, true));
+    CHECK(!menu::input(0, false));
+    CHECK(screen() == before);
+    CHECK(hidden == 0);
+  }
+  settings::Layer restored;
+  restored.menu_show = show;
+  restored.menu_hide = hide;
+  settings::set_layer(restored);
+  CHECK(menu::input(menu::BACK, true));
+  CHECK(!menu::input(0, false));
+  CHECK(hidden == 1);
+  CHECK(shown.empty());
 }
 TEST(settings_menu_layer_choice_is_saved_and_applies_immediately) {
   Fixture f;
