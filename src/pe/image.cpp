@@ -764,6 +764,11 @@ Result<ImageInfo> ImageInfo::parse(std::span<const u8> file, Arena& arena) noexc
     s.file_size = field<u32>(*sh, 16);
     s.file_offset = field<u32>(*sh, 20);
     s.characteristics = field<u32>(*sh, 36);
+    // Match the released Rust validate_section_ranges rule. Raw padding beyond
+    // a nonzero VirtualSize is not mapped; a zero VirtualSize uses raw size.
+    const u32 mapped_size = s.virtual_size ? s.virtual_size : s.file_size;
+    if (mapped_size > 0xFFFFFFFFu - s.rva || s.rva + mapped_size > info.size_of_image)
+      return err(Errc::Malformed);
     secs.push_back(s);
   }
   info.sections = to_arena(arena, secs);
