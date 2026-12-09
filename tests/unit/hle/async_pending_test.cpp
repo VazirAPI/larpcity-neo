@@ -1,3 +1,5 @@
+#include <atomic>
+#include <thread>
 #include <future>
 #include <memory>
 #include "check.h"
@@ -77,6 +79,53 @@ TEST(xasync_cancel_does_not_cancel_call_started_by_completion) {
   CHECK(xasync::XAsyncBegin(&block, nullptr, nullptr, nullptr, provider) == xgameruntime::kOk);
   xasync::XAsyncCancel(&block);
   CHECK(xasync::XAsyncGetStatus(&block, false) == xasync::kPending);
+  xasync::XAsyncCancel(&block);
+  xasync::XTaskQueueCloseHandle(queue);
+}
+
+TEST(xasync_concurrent_cancel_and_completion_deliver_callback_once) {
+  xasync::Queue* queue = nullptr;
+  REQUIRE(xasync::XTaskQueueCreate(3, 3, &queue) == xgameruntime::kOk);
+  struct State {
+    std::promise<void> cancel_entered;
+    std::shared_future<void> finish_cancel;
+    std::atomic<int> callbacks{0};
+    xgameruntime::Hresult replacement_begin = xasync::kPending;
+  } state;
+  std::promise<void> release_cancel;
+  state.finish_cancel = release_cancel.get_future().share();
+  auto entered = state.cancel_entered.get_future();
+  xasync::AsyncBlock block{};
+  block.queue = queue;
+  block.context = &state;
+  block.callback = +[](xasync::AsyncBlock* b) {
+    auto* value = static_cast<State*>(b->context);
+    if (value->callbacks.fetch_add(1) == 0) {
+      auto replacement = +[](u32, const xasync::ProviderData*) { return xgameruntime::kOk; };
+      value->replacement_begin = xasync::XAsyncBegin(b, nullptr, nullptr, nullptr, replacement);
+    }
+  };
+  auto provider = +[](u32 op, const xasync::ProviderData* data) {
+    if (op == xasync::kOpCancel) {
+      auto* value = static_cast<State*>(data->context);
+      value->cancel_entered.set_value();
+      value->finish_cancel.wait();
+    }
+    return xgameruntime::kOk;
+  };
+  REQUIRE(xasync::XAsyncBegin(&block, &state, nullptr, nullptr, provider) == xgameruntime::kOk);
+  std::thread canceler([&] { xasync::XAsyncCancel(&block); });
+  const bool cancel_started = entered.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+  CHECK(cancel_started);
+  // Complete on this thread while the cancel provider is active on another.
+  // Its callback immediately reuses the block for a new pending operation.
+  if (cancel_started) xasync::XAsyncComplete(&block, xgameruntime::kOk, 0);
+  release_cancel.set_value();
+  canceler.join();
+  CHECK(state.callbacks.load() == 1);
+  CHECK(state.replacement_begin == xgameruntime::kOk);
+  CHECK(xasync::XAsyncGetStatus(&block, false) == xasync::kPending);
+  block.callback = nullptr;
   xasync::XAsyncCancel(&block);
   xasync::XTaskQueueCloseHandle(queue);
 }
