@@ -111,6 +111,16 @@ std::expected<void, std::string> execute(const Api& api, const NvProfileArgs& ar
     return {};
   };
   if (args.mb) {
+    // Validate every association before staging any profile or setting change.
+    // An unrelated user profile has no restore path through --remove.
+    for (const auto& name : encoded) {
+      Handle existing{};
+      auto application = structure<Application>();
+      const auto code = api.find_application(session, name.c_str(), &existing, &application);
+      if (code != 0 && code != -166) return failure("NvAPI_DRS_FindApplicationByName", code);
+      if (code == 0 && existing != ours)
+        return std::unexpected("an executable belongs to another NVIDIA profile; refusing to modify it (no changes saved)");
+    }
     if (!ours) {
       auto p = structure<Profile>();
       std::copy(std::begin(profile_name), std::end(profile_name), p.name);
@@ -144,9 +154,7 @@ std::expected<void, std::string> execute(const Api& api, const NvProfileArgs& ar
       if (profile == ours)
         out << names[i] << ": already in \"Larp (shader heap)\"\n";
       else {
-        if (auto result = set_heap(profile); !result) return result;
-        out << names[i] << ": is in the profile \"" << name
-            << "\"; the shader heap is set there (remove will not undo that one)\n";
+        return std::unexpected("an executable's NVIDIA profile association changed; no changes saved");
       }
     } else {
       auto s = structure<Setting>();

@@ -118,8 +118,8 @@ saves the driver database. Restart the game to apply it. For example:
 ```
 
 Installation creates or updates the **Larp (shader heap)** profile. If an executable
-already belongs to another NVIDIA profile, its shader heap is set in that profile
-and the command warns that removal will not undo that change. `--remove` deletes
+already belongs to another NVIDIA profile, installation is refused before any
+changes are staged or saved. Unrelated profiles are never modified. `--remove` deletes
 only **Larp (shader heap)** and is harmless when it does not exist. As in the Rust
 command, removal takes precedence when combined with `--mb`. Unsupported heap
 sizes and malformed option syntax are rejected before the driver is loaded. A missing

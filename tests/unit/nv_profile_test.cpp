@@ -125,18 +125,20 @@ TEST(nv_profile_install_persists_shader_heap) {
   CHECK(state.saves == 1);
   CHECK(state.destroys == 1);
 }
-TEST(nv_profile_updates_existing_foreign_profile_and_warns) {
+TEST(nv_profile_refuses_existing_foreign_profile_without_writing) {
   state = {};
-  state.ours = true;
   state.foreign = true;
+  state.heaps[other] = 0x20000000;
   std::ostringstream out;
   NvProfileArgs a;
   a.mb = 1024;
-  REQUIRE(invoke(a, out));
-  CHECK(state.heaps[other] == 0x40000000);
+  const auto result = invoke(a, out);
+  CHECK(!result);
+  CHECK(state.heaps.size() == 1);
+  CHECK(state.heaps.at(other) == 0x20000000);
   CHECK(state.creates == 0);
   CHECK(state.adds == 0);
-  CHECK(out.str().find("remove will not undo") != std::string::npos);
+  CHECK(state.saves == 0);
 }
 TEST(nv_profile_status_is_read_only) {
   state = {};
