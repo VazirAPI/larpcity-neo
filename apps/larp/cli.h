@@ -40,14 +40,22 @@ struct RunArgs {
 enum class Command : u8 {
   Run,
   Config,
+  Inspect,
   Help,       // `--help`, `-h`, `help`
   Version,    // `--version`, `-V`
   NotPorted,  // a command of the Rust the C++ build does not have yet
 };
 
+struct InspectArgs {
+  std::string file;
+  bool imports = false;
+  bool exports = false;
+};
+
 struct Cli {
   Command command = Command::Help;
   RunArgs run;
+  InspectArgs inspect;
   // For NotPorted: the command as written.
   std::string name;
 };

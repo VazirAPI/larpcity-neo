@@ -14,6 +14,7 @@
 #include "agility.h"
 #endif
 #include "cli.h"
+#include "inspect.h"
 #include "edition.h"
 #include "larp/core/config.h"
 #include "larp/core/log.h"
@@ -120,6 +121,9 @@ int wmain(int argc, wchar_t** argv) {
       std::fprintf(stderr, "error: the command '%s' is not in the C++ build yet (use the Rust larp)\n",
                    cli->name.c_str());
       code = 2;
+      break;
+    case app::Command::Inspect:
+      code = app::inspect(cli->inspect);
       break;
     case app::Command::Config:
       code = show_config();

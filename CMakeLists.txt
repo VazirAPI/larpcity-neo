@@ -65,7 +65,7 @@ target_link_libraries(larp_formats PUBLIC larp_core)
 target_compile_definitions(larp_core PRIVATE LARP_SOURCE_ROOT="${PROJECT_SOURCE_DIR}")
 
 larp_library(larp_pe
-  src/pe/image.cpp)
+  src/pe/image.cpp src/pe/inspect.cpp)
 target_link_libraries(larp_pe PUBLIC larp_core)
 
 larp_library(larp_game
@@ -231,7 +231,7 @@ target_link_libraries(larp_hle PUBLIC larp_loader larp_pe larp_core larp_game la
 # larp: the command-line front end (`run`, `config`). apps/larp/gpu.cpp is the
 # one place the GPU layer behind the runtime is chosen.
 if(WIN32)
-  add_executable(larp apps/larp/main.cpp apps/larp/cli.cpp apps/larp/run.cpp apps/larp/gpu.cpp)
+  add_executable(larp apps/larp/main.cpp apps/larp/cli.cpp apps/larp/inspect.cpp apps/larp/run.cpp apps/larp/gpu.cpp)
   target_link_libraries(larp PRIVATE larp_hle larp_gpu larp_loader larp_game larp_core)
   # The title hooks of hooks.rs, pieces.rs and copyback.rs (apps/larp/hooks.h).
   target_sources(larp PRIVATE apps/larp/hooks.cpp apps/larp/pieces.cpp apps/larp/copyback.cpp)
@@ -273,6 +273,18 @@ endif()
 
 if(LARP_TESTS)
   enable_testing()
+  add_executable(larp_inspect_test tests/unit/main.cpp tests/unit/inspect_test.cpp apps/larp/cli.cpp)
+  target_include_directories(larp_inspect_test PRIVATE include)
+  target_link_libraries(larp_inspect_test PRIVATE larp_pe)
+  add_test(NAME inspect COMMAND larp_inspect_test)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_executable(inspect_probe tests/inspect_probe.cpp apps/larp/cli.cpp apps/larp/inspect.cpp)
+    target_link_libraries(inspect_probe PRIVATE larp_pe)
+    add_test(NAME inspect_cli COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/inspect_test.py
+      $<TARGET_FILE:inspect_probe> $<TARGET_FILE:pe_inspect>)
+  endif()
+
   add_executable(larp_unit
     tests/unit/main.cpp
     tests/unit/core/base_test.cpp

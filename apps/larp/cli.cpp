@@ -7,7 +7,7 @@ namespace larp::app {
 
 namespace {
 
-constexpr std::array<std::string_view, 6> kRustOnly = {"inspect",     "census",    "lib-exports",
+constexpr std::array<std::string_view, 5> kRustOnly = {"census",    "lib-exports",
                                                        "shader-info", "translate", "nvprofile"};
 
 std::unexpected<std::string> fail(std::string text) { return std::unexpected<std::string>(std::move(text)); }
@@ -35,6 +35,9 @@ std::string_view usage() noexcept {
          "  config  Show the paths the environment gives (LARP_GAME_DIR, LARP_CACHE_DIR,\n"
          "          LARP_DATA_DIR) and check them\n"
          "\n"
+         "  inspect  Summarize PE headers, sections, imports, exports and build identity\n"
+         "           larp inspect <FILE> [--imports] [--exports]\n"
+         "\n"
          "Options:\n"
          "  -h, --help     Print help\n"
          "  -V, --version  Print version\n";
@@ -52,6 +55,25 @@ std::expected<Cli, std::string> parse(std::span<const std::string> args) {
   if (command == "config") {
     if (args.size() > 1) return fail("error: unexpected argument '" + args[1] + "' found");
     cli.command = Command::Config;
+    return cli;
+  }
+  if (command == "inspect") {
+    cli.command = Command::Inspect;
+    bool positional = false, have_file = false;
+    for (usize i = 1; i < args.size(); ++i) {
+      const std::string_view arg = args[i];
+      if (!positional && (arg == "--help" || arg == "-h")) { cli.command = Command::Help; return cli; }
+      if (!positional && arg == "--") { positional = true; continue; }
+      if (!positional && (arg == "--imports" || arg == "--exports")) {
+        bool& flag = arg == "--imports" ? cli.inspect.imports : cli.inspect.exports;
+        if (flag) return fail("error: duplicate argument '" + std::string(arg) + "'");
+        flag = true; continue;
+      }
+      if ((!positional && arg.starts_with("-")) || have_file)
+        return fail("error: unexpected argument '" + std::string(arg) + "' found");
+      cli.inspect.file = std::string(arg); have_file = true;
+    }
+    if (!have_file) return fail("error: the following required arguments were not provided:\n  <FILE>");
     return cli;
   }
   for (const std::string_view rust : kRustOnly) {

@@ -3,26 +3,19 @@
 #include <cstdio>
 #include <vector>
 
+#include "larp/core/platform.h"
 #include "larp/pe/image.h"
 
 using namespace larp;
 
-int main(int argc, char** argv) {
-  if (argc < 2) {
-    std::fprintf(stderr, "usage: pe_inspect <file>\n");
-    return 2;
-  }
-  std::vector<u8> file;
-  if (FILE* f = std::fopen(argv[1], "rb")) {
-    std::fseek(f, 0, SEEK_END);
-    file.resize(static_cast<usize>(std::ftell(f)));
-    std::fseek(f, 0, SEEK_SET);
-    if (std::fread(file.data(), 1, file.size(), f) != file.size()) return 1;
-    std::fclose(f);
-  } else {
-    std::fprintf(stderr, "cannot open %s\n", argv[1]);
+int inspect_file(const Path& path) {
+  const auto mapped = MappedFile::open_read(path);
+  if (!mapped) {
+    const auto name = path.u8string();
+    std::fprintf(stderr, "cannot read %s (%d)\n", reinterpret_cast<const char*>(name.c_str()), mapped.error().hr);
     return 1;
   }
+  const auto file = mapped->bytes();
   Arena a;
   auto info = pe::ImageInfo::parse(file, a);
   if (!info) {
@@ -34,8 +27,9 @@ int main(int argc, char** argv) {
               static_cast<unsigned long long>(info->image_base), info->entry_rva, info->size_of_image,
               info->size_of_headers, info->subsystem, info->is_dll() ? 1 : 0);
   for (const auto& s : info->sections)
-    std::printf("section %-8.*s rva %08x vsize %08x raw %08x rawsize %08x chars %08x\n", static_cast<int>(s.name.size()),
-                s.name.data(), s.rva, s.virtual_size, s.file_offset, s.file_size, s.characteristics);
+    std::printf("section %-8.*s rva %08x vsize %08x raw %08x rawsize %08x chars %08x\n",
+                static_cast<int>(s.name.size()), s.name.data(), s.rva, s.virtual_size, s.file_offset, s.file_size,
+                s.characteristics);
   for (const auto& m : info->imports) {
     std::printf("import%s %.*s (%zu)\n", m.delay ? "-delay" : "", static_cast<int>(m.dll.size()), m.dll.data(),
                 m.entries.size());
@@ -63,3 +57,21 @@ int main(int argc, char** argv) {
   if (rel) std::printf("relocations %zu\n", rel->size());
   return 0;
 }
+
+#ifdef _WIN32
+int wmain(int argc, wchar_t** argv) {
+  if (argc < 2) {
+    std::fputs("usage: pe_inspect <file>\n", stderr);
+    return 2;
+  }
+  return inspect_file(Path(argv[1]));
+}
+#else
+int main(int argc, char** argv) {
+  if (argc < 2) {
+    std::fputs("usage: pe_inspect <file>\n", stderr);
+    return 2;
+  }
+  return inspect_file(Path(argv[1]));
+}
+#endif

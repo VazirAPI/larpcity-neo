@@ -41,7 +41,8 @@ The Rust code is the source of the regular LarpCity at commit [`06c7b857`](https
 | First lines of `play.log` | `larp build neo-t1 (<commit>)` and `LarpCity Neo is the C++ edition, separate from the regular LarpCity 1.2.x builds` | a `larp build v1.2.x` line |
 | Default folders when started by hand | `%LOCALAPPDATA%\larp-neo\{cache,data}` | `%LOCALAPPDATA%\larp\{cache,data}` |
 | Shader and pipeline cache | its own folder; same format as v1.2.5 / v1.2.6-rc.x, so a copy of that cache is reused | |
-| `nv-profile`, `zip-logs`, `inspect`, `translate` and the other tool commands | not yet | yes |
+| `inspect` (PE summary, optional imported/exported symbol lists) | yes | yes |
+| `nv-profile`, `zip-logs`, `translate` and the other tool commands | not yet | yes |
 | F10 settings menu in the game | not yet (edit `settings.ini`) | yes |
 | Mods loader, trainer | not yet | yes |
 | Languages | English | many |
@@ -98,3 +99,14 @@ Say that it is LarpCity Neo and which build (the first line of `LarpNeo\logs\pla
 LarpCity Neo is licensed under **GPL-3.0-or-later** ([LICENSE](LICENSE)), as LarpCity is. Notices for the third-party code in this tree are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Neo is a port of LarpCity and owes everything to it and to its foundations: CNF's original `larp`, [VIctory](https://github.com/Marvisak/VIctory) by Marvisak and contributors, [Darner](https://github.com/tyr0nsur/Darner) and contributors, and every contributor listed in the [LarpCity credits](https://github.com/larpcity/larp#credits-contributors--license).
+
+### Inspect an executable
+
+`larp inspect <FILE> [--imports] [--exports]` reads a PE32+ AMD64 executable or DLL
+and prints its BLAKE3 identity, PDB build key (when present), headers, sections,
+TLS callbacks, and import/export counts. `--imports` lists regular and delayed
+imported functions; `--exports` includes exported names, ordinals and forwarders.
+The command maps the file for reading and never executes it or creates derived
+game data. Invalid images and unreadable files return an error with the path.
+The standalone `pe_inspect` tool retains its stable diagnostic output and now uses
+the same checked, RAII file mapping infrastructure.
