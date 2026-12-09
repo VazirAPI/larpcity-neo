@@ -21,13 +21,12 @@
 // DittoSR, MVFG, 5x and 6x) are read and kept and have no effect; `load`
 // names the ones that are set.
 //
-// Not ported: the menu over the game (larp-hle settings/menu.rs draws with
-// the GPU layer's overlay panel). Nothing queues a change while the title
-// runs until it is, so `asking` hands nothing over; the file and the
-// environment are read once, at `load`.
+// The F10 menu draws through the GPU layer's overlay callbacks, persists
+// edits, and queues live changes for the title's settings manager.
 #pragma once
 
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -37,6 +36,12 @@
 #include "larp/game/hooks.h"
 
 namespace larp::hle::settings {
+
+// Borrowed by menu_show only during the call. The renderer copies the text.
+struct MenuRow {
+  std::string text;
+  u8 band = 0; // 0 plain, 1 title, 2 selected, 3 rule
+};
 
 // The GPU layer's side of its own options (reflex, the upscalers, frame
 // generation, sharpening, texture detail). An empty slot is skipped: a build
@@ -52,6 +57,9 @@ struct Layer {
   void (*sharpen_ask)(double strength) = nullptr;
   void (*dlssfg_ask_generator)(bool has, u32 which) = nullptr;
   void (*cardmem_ask_texture_drop)(u32 levels) = nullptr;
+  void (*menu_show)(std::span<const MenuRow> rows) = nullptr;
+  void (*menu_hide)() = nullptr;
+  bool (*upscaler_live)() = nullptr;
 };
 // Before `load`.
 void set_layer(const Layer& layer) noexcept;
@@ -99,6 +107,10 @@ void applying(u8* block);
 // block of its own (then at a later frame). `manager` must be the title's
 // settings manager, at the entry of its update's condition.
 void asking(uptr manager);
+
+// F10/menu actions from gameinput (pending.h's constants). Takes input while
+// open, and until all buttons and keys have been released after closing.
+[[nodiscard]] bool menu_input(u32 held, bool anything) noexcept;
 
 namespace detail {
 // For the unit tests: forgets what `load` read, the first apply and the run's

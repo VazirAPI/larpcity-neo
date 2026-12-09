@@ -42,7 +42,7 @@ The Rust code is the source of the regular LarpCity at commit [`06c7b857`](https
 | Default folders when started by hand | `%LOCALAPPDATA%\larp-neo\{cache,data}` | `%LOCALAPPDATA%\larp\{cache,data}` |
 | Shader and pipeline cache | its own folder; same format as v1.2.5 / v1.2.6-rc.x, so a copy of that cache is reused | |
 | `nv-profile`, `zip-logs`, `inspect`, `translate` and the other tool commands | not yet | yes |
-| F10 settings menu in the game | not yet (edit `settings.ini`) | yes |
+| F10 settings menu in the game | yes (Picture and Untested pages) | yes |
 | Mods loader, trainer | not yet | yes |
 | Languages | English | many |
 | Controllers | XInput | XInput, native DualSense |
@@ -50,6 +50,12 @@ The Rust code is the source of the regular LarpCity at commit [`06c7b857`](https
 Because the GPU and shader code is the released one, the picture is meant to be the same as v1.2.6-rc.2. Everything around it is new code.
 
 ## Using a Neo build
+
+Press F10 or View + Menu on a controller to open the settings overlay.
+Use the arrows/D-pad, Enter/A, Escape/B and Tab/shoulders to navigate the
+Picture and Untested pages. Confirmed edits are saved to `settings.ini`;
+the menu shows which changes apply immediately and which require a restart.
+Environment overrides remain fixed. Controls rebinding is not included.
 
 Download a zip from this repository's [Releases](https://github.com/larpcity/larpcity-neo/releases) (they are all marked pre-release) and read `README-NEO.txt` in it. In short:
 

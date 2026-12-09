@@ -1,5 +1,5 @@
-// The layer's settings for the title (port of larp-hle settings.rs, without
-// the menu). What the file takes is the released Rust build's (06c7b857; see
+// The layer's settings and menu for the title. What the file takes is the
+// released Rust build's (06c7b857; see
 // settings.h).
 #include "larp/hle/settings.h"
 
@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <atomic>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -24,6 +25,7 @@
 #include "larp/game/settings.h"
 #include "larp/hle/modules/gameinput/controls.h"
 #include "larp/hle/settings_file.h"
+#include "larp/hle/pending.h"
 
 namespace larp::hle::settings {
 
@@ -148,6 +150,16 @@ struct State {
   bool live = false;
   // The title's first apply was seen.
   bool applied = false;
+  struct Menu {
+    bool open = false, swallow = false;
+    usize page = 0;
+    usize cursor[2]{}, top[2]{};
+    std::optional<usize> edit;
+    u32 held = 0, repeat = 0;
+    std::chrono::steady_clock::time_point repeat_at{};
+    std::chrono::steady_clock::time_point swallow_until{};
+    std::string note;
+  } menu;
 };
 
 std::mutex g_mu;
@@ -517,9 +529,17 @@ std::string joined(const std::vector<std::string>& parts) {
   return out;
 }
 
+#include "settings_menu.inl"
+
 }  // namespace
 
 void set_layer(const Layer& layer) noexcept { g_layer = layer; }
+
+bool menu_input(u32 held, bool anything) noexcept {
+  std::lock_guard lock(g_mu);
+  if (!g_state || !g_layer.menu_show || !g_layer.menu_hide) return false;
+  return menu_poll(*g_state, held, anything);
+}
 
 void load(const Path& path) {
   const std::string shown = utf8(path);

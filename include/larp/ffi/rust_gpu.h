@@ -15,8 +15,11 @@
 #include <string_view>
 
 #include "larp/core/base.h"
+#include "larp/hle/settings.h"
 
 namespace larp::ffi::rust_gpu {
+
+void settings_menu_show(std::span<const hle::settings::MenuRow> rows);
 
 // Installs the layer: its log lines go to the C++ log (`larp::log_text`,
 // at the log's level cap, so call `log_init` first), the console model is

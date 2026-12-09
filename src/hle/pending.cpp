@@ -1,8 +1,9 @@
 // See larp/hle/pending.h. The interface lists `QueryApiImpl` asks for under
 // these names are the ported modules' own. The fourth batch (net, dsp,
 // audio) has no runtime interface and adds nothing. The sixth batch
-// (gameinput) adds the settings menu's stand-in: a menu that is never open.
+// (gameinput) forwards input to the settings menu.
 #include "larp/hle/pending.h"
+#include "larp/hle/settings.h"
 
 #include "larp/hle/modules/display.h"
 #include "larp/hle/modules/storage.h"
@@ -22,8 +23,7 @@ std::span<const xgameruntime::Interface> xstore_interfaces() noexcept { return x
 
 namespace settings {
 
-// The menu closed, and nothing that could open it: the input is the title's.
-bool input(u32, bool) noexcept { return false; }
+bool input(u32 held, bool anything) noexcept { return hle::settings::menu_input(held, anything); }
 
 }  // namespace settings
 

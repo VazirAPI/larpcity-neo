@@ -13,6 +13,7 @@
 #if defined(LARP_RUST_GPU)
 #include "larp/ffi/gpu_rust.h"
 #include "larp/ffi/gpu_rust_runtime.h"
+#include "larp/ffi/rust_gpu.h"
 #endif
 
 namespace larp::app::imports {
@@ -81,6 +82,9 @@ void install_runtime() {
       .sharpen_ask = &larp_rs_sharpen_ask,
       .dlssfg_ask_generator = &larp_rs_dlssfg_ask_generator,
       .cardmem_ask_texture_drop = &larp_rs_cardmem_ask_texture_drop,
+      .menu_show = &ffi::rust_gpu::settings_menu_show,
+      .menu_hide = &larp_rs_menu_hide,
+      .upscaler_live = &larp_rs_dlss_live,
   });
 #endif
 }

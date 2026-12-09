@@ -17,6 +17,7 @@ mod opus;
 mod upscale;
 mod heap_events;
 mod title_mips;
+mod settings_menu;
 
 use std::cell::RefCell;
 use std::ffi::c_void;

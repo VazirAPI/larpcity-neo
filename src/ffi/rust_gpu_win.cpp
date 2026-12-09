@@ -7,6 +7,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <windows.h>
 
@@ -19,6 +20,14 @@
 #include "larp/hle/settings.h"
 
 namespace larp::ffi::rust_gpu {
+
+void settings_menu_show(std::span<const hle::settings::MenuRow> rows) {
+  std::vector<larp_rs_menu_row_t> borrowed;
+  borrowed.reserve(rows.size());
+  for (const auto& row : rows)
+    borrowed.push_back({reinterpret_cast<const uint8_t*>(row.text.data()), row.text.size(), row.band});
+  larp_rs_menu_show(borrowed.data(), borrowed.size());
+}
 
 namespace {
 

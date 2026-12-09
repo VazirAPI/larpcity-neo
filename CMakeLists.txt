@@ -305,6 +305,7 @@ if(LARP_TESTS)
     tests/unit/hle/hle8_test.cpp
     tests/unit/hle/hle9_test.cpp
     tests/unit/hle/release_config_test.cpp
+    tests/unit/hle/settings_menu_test.cpp
     apps/larp/cli.cpp
     tests/unit/gpu/leaf_test.cpp
     tests/unit/gpu/frame_test.cpp

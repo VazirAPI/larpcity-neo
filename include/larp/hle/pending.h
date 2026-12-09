@@ -28,7 +28,7 @@
 //
 // The sixth batch (gameinput and its sdl and script) needs the in-game
 // settings menu (`crate::settings`, F10), which goes with the GPU layer:
-// `settings` below is its stand-in, a menu that is never open.
+// `settings` below forwards its input to the menu controller.
 #pragma once
 
 #include <span>
@@ -54,29 +54,23 @@ namespace larp::hle::pending {
 // The settings menu over the game (`crate::settings`, re-exported from its
 // `menu` module): what gameinput's poll needs of it.
 //
-// PLACEHOLDER VALUES: settings.rs only re-exports these constants from
-// settings/menu.rs, which was not among the files this port was made from,
-// so their numbers could not be copied. They are distinct bits here, in the
-// order gameinput's tables name them, and nothing but `input` below (which
-// ignores them) reads them. Take the exact values from menu.rs when the
-// menu is ported.
+// Action bits match the released settings/menu.rs implementation.
 namespace settings {
 
 /// The menu's actions, bits of `input`'s `held`.
-inline constexpr u32 TOGGLE = 1u << 0;
-inline constexpr u32 UP = 1u << 1;
-inline constexpr u32 DOWN = 1u << 2;
-inline constexpr u32 LEFT = 1u << 3;
-inline constexpr u32 RIGHT = 1u << 4;
-inline constexpr u32 CONFIRM = 1u << 5;
-inline constexpr u32 BACK = 1u << 6;
+inline constexpr u32 TOGGLE = 0x100;
+inline constexpr u32 UP = 1;
+inline constexpr u32 DOWN = 2;
+inline constexpr u32 LEFT = 4;
+inline constexpr u32 RIGHT = 8;
+inline constexpr u32 CONFIRM = 0x10;
+inline constexpr u32 BACK = 0x20;
 inline constexpr u32 NEXT_PAGE = 1u << 7;
-inline constexpr u32 PREV_PAGE = 1u << 8;
+inline constexpr u32 PREV_PAGE = 0x40;
 
 /// A poll's actions held on the host's pads and keyboard (`held`), and
 /// whether anything at all is held (`anything`). Returns whether the menu
 /// takes the input (the title then gets a pad at rest and no keys).
-/// Stand-in: there is no menu to open, so it never takes the input.
 [[nodiscard]] bool input(u32 held, bool anything) noexcept;
 
 }  // namespace settings

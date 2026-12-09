@@ -168,6 +168,8 @@ u32 menu_actions(const PadState& pad, std::span<const KeyState> keys) noexcept {
       {A, menu::CONFIRM}, {B, menu::BACK},    {LEFT_SHOULDER, menu::PREV_PAGE}, {RIGHT_SHOULDER, menu::NEXT_PAGE},
   };
   u32 held = 0;
+  // Controller users can open the same menu without a keyboard.
+  if ((pad.buttons & (VIEW | MENU)) == (VIEW | MENU)) held |= menu::TOGGLE;
   for (const KeyAction& k : kKeys) {
     if (has_key(keys, k.key)) held |= k.action;
   }

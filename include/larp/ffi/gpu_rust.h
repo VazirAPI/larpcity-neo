@@ -28,6 +28,16 @@
 extern "C" {
 #endif
 
+/* Settings panel rows; band: 0 plain, 1 title, 2 selected, 3 rule.
+ * Text and rows are borrowed only during larp_rs_menu_show. */
+typedef struct larp_rs_menu_row {
+  const uint8_t* text;
+  size_t len;
+  uint8_t band;
+} larp_rs_menu_row_t;
+void larp_rs_menu_show(const larp_rs_menu_row_t* rows, size_t count);
+void larp_rs_menu_hide(void);
+
 typedef void (*larp_rs_callback)(void);
 
 /* ---- log (log.rs) ---- */
